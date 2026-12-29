@@ -120,7 +120,7 @@ revoke all on public.platform_vars from anon, authenticated;
 
 -- Write path into the Vault — PostgREST does not expose vault.*, so a
 -- security-definer wrapper upserts vault.secrets by name (service_role
--- only; the Seguridad view writes application secrets as `<NAME>__<ENV>`).
+-- only; the Seguridad view writes applicativo secret maps as `<APP>__<ENV>`).
 create or replace function public.put_platform_secret(p_name text, p_value text)
 returns uuid
 language plpgsql
@@ -146,7 +146,7 @@ revoke all on function public.put_platform_secret(text, text) from anon, authent
 create table if not exists public.secret_events (
   id          bigint generated always as identity primary key,
   actor       text not null,          -- GitHub login
-  name        text not null,          -- vault key (NAME__ENV)
+  name        text not null,          -- vault key (APP__ENV)
   environment text not null,          -- cert | pre | pro
   action      text not null,          -- upsert
   created_at  timestamptz not null default now()
