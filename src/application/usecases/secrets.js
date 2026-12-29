@@ -1,7 +1,7 @@
 // Use case: application secrets registry (the Seguridad view).
 //
 // One secret = one applicativo (env-var style NAME) holding a JSON map of
-// `{CLAVE: valor}` entries, stored under `<NAME>__<ENV>` — the dashboard
+// `{CLAVE: valor}` entries, stored under `<APP>__<ENV>` — the dashboard
 // Seguridad view is the only write path. Secrets components' deploy
 // workflows resolve each entry to a `sensitive` env var on the target
 // Vercel project.
