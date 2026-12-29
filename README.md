@@ -18,7 +18,7 @@ Generated from `node-express-api-template`.
 | `/api/components/:name` | Component detail incl. `provision_log` |
 | `/api/components/:name/provision` | `POST` re-runs pending provisioning steps (retry) |
 | `/api/members` | Team registry: `GET` list, `POST` create (roles: developer, technical-lead, product-owner) |
-| `/api/secrets` | Secret store: `GET ?env=` lists declared names + stored-name metadata (never values), `POST {name, env, value}` writes `NAME__ENV` into the credential store — role-gated (developers: cert/pre; technical-lead + product-owner: also pro), writes audited to `secret_events` |
+| `/api/secrets` | Secret store: `GET ?env=` lists applicativos + entry keys (never values), `POST {name, env, entries}` merges `{CLAVE: valor}` into the applicativo's `APP__ENV` map in the credential store — role-gated (developers: cert/pre; technical-lead + product-owner: also pro), writes audited to `secret_events` |
 | `/api/releases*` | RLSE registry: list/options/create/detail, `POST /:n/publish` (publishes the manifest draft), `POST /:n/deploy` (dispatches `deploy.yml` with `release_no`) |
 | `/api/deployments` | `release_deployments` joined to releases (RLSE ↔ GitHub run) |
 | `/api/health` | Liveness |
