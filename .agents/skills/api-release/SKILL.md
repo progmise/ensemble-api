@@ -73,7 +73,7 @@ git commit -m "<description>"
 ## Step 6: Deploy
 - Actions → **Deploy** → `version` + `environment` (`pro`/`cert`/`pre` —
   must be in `DEPLOY_ENVIRONMENTS`, default `["pro"]`), or bump the
-  component's `version` in the `<app>-app-model` OAM and let the orchestrator deploy.
+  component's `version:` in its app-model OAM and let the orchestrator deploy.
 - Without `VERCEL_TOKEN`/`VERCEL_ORG_ID` the deploy job is skipped; on the
   first deploy `ensure-vercel-project.sh` creates the Vercel project and
   fills `VERCEL_PROJECT_ID` automatically.

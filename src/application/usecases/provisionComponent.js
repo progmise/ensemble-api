@@ -18,7 +18,7 @@ import { validComponentName, validRepoName, validShortname, shortnameFor,
 // What the provisioner materializes into each new repo, per template kind.
 // Values come from the platform credential store (Supabase) — secrets are
 // written as GitHub repo secrets, vars as GitHub repo variables, matching
-// the *Id references declared in deploy-manifest's infrastructures.
+// the *Id references declared in the app-model's infrastructures.
 // VERCEL_PROJECT_ID is written empty: the infra is created lazily by the
 // deploy workflow (scripts/ensure-vercel-project.sh) on first deploy.
 const SPECS = {
@@ -295,7 +295,7 @@ export const provisionComponent = ({ catalog, store, repoHost, templates }) => {
   // Insert the infra block (app components only) and the component entry
   // into manifest.yml, bump its version, and open the registration PR.
   // Binding kinds (cm → configmap, secrets → secrets) register differently:
-  // no new infra — they bind to the configured app's infra ids
+  // no new infra — they inherit the configured app's deploy targets
   // (`config.configures`), carry their manifest `type`, and the app gains a
   // `needs: [<comp>]` edge so config/secrets land before the app deploys.
   async function stepManifest(comp) {
@@ -393,6 +393,8 @@ export const provisionComponent = ({ catalog, store, repoHost, templates }) => {
     { from: 'repo_created', to: 'secrets_written', run: stepSecrets },
     { from: 'secrets_written', to: 'vars_written', run: stepVars },
     { from: 'vars_written', to: 'manifest_pr_opened', run: stepManifest },
+    // Rows that reached the removed targets_written state resume here too.
+    { from: 'targets_written', to: 'manifest_pr_opened', run: stepManifest },
   ];
 
   const running = new Set();
