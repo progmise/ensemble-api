@@ -26,7 +26,7 @@ export const platformConfigStore = ({ client }) => ({
     return { vars: vars.map((v) => v.key), secrets: secrets.map((s) => s.name) };
   },
 
-  // Application secrets (Seguridad view) — vault keys are `<NAME>__<ENV>`
+  // Application secrets (Seguridad view) — vault keys are `<APP>__<ENV>`
   // (env uppercased); each value is a JSON map of `{CLAVE: valor}` entries.
   // Entry keys are listed (values never leave), writes go through the
   // put_platform_secret RPC; every write appends a secret_events audit row.

@@ -75,8 +75,10 @@ db/schema.sql                 templates + components + platform_vars + members +
   the `config.configures` app's deploy targets, and adds itself to that
   app's `needs:`), `secrets` (registers as
   `type: secrets` — same target-binding/needs mechanics as cm; its repos
-  only declare secret names, values are upserted into `vault.secrets` as
-  `NAME__ENV` via `POST /api/secrets` and deployed by `sec-deploy`).
+  declare `application:` (the configured component) plus secret names;
+  values are upserted into `vault.secrets` as an applicativo
+  `{NAME: value}` map under `<APP>__<ENV>` via `POST /api/secrets` and
+  deployed by `sec-deploy`).
 - Session resolution attaches the member row (`members` by GitHub login) —
   `/api/me` returns `secret_envs`, the environments that login may write
   secrets for; logins without a member row keep broad access (bootstrap).
