@@ -69,7 +69,7 @@ const usecases = {
   createTeam: createTeam({ teams, members }),
   addTeamMember: addTeamMember({ teams, members }),
   listSecrets: listSecrets({ store }),
-  upsertSecret: upsertSecret({ store, applications }),
+  upsertSecret: upsertSecret({ store, applications, components: catalog }),
   secretEnvs: allowedEnvironments({ applications }),
   listReleases: listReleases({ releases, repoHost, manifestRepo: env.manifestRepo }),
   releaseOptions: releaseOptions({ repoHost, manifestRepo: env.manifestRepo,

@@ -1,10 +1,11 @@
 // Use case: application secrets registry (the Seguridad view).
 //
-// One secret = one applicativo (env-var style NAME) holding a JSON map of
-// `{CLAVE: valor}` entries, stored under `<APP>__<ENV>` — the dashboard
-// Seguridad view is the only write path. Secrets components' deploy
-// workflows resolve each entry to a `sensitive` env var on the target
-// Vercel project.
+// One secret = one applicativo (env-var style NAME — the configured
+// component, e.g. LOANS_API) holding a JSON map of `{CLAVE: valor}`
+// entries, stored under `<APP>__<ENV>` — the dashboard Seguridad view is
+// the only write path. Secrets components declare `application:` +
+// names; `sec-deploy` resolves each name inside that map to a `sensitive`
+// env var on the target Vercel project.
 //
 // Role gate — roles live in application_members (per-app). To write the
 // secrets of app X a member needs a role IN app X; when the secret name
@@ -40,7 +41,7 @@ export const listSecrets = ({ store }) =>
 
 // entries: {CLAVE: valor} — merged into the existing entry map server-side,
 // so rotating one key never wipes the others (values are write-only).
-export const upsertSecret = ({ store, applications }) =>
+export const upsertSecret = ({ store, applications, components }) =>
   async ({ name, environment, entries, member, actor }) => {
     const env = String(environment || '').toLowerCase();
     if (!ENVIRONMENTS.includes(env))
@@ -51,10 +52,12 @@ export const upsertSecret = ({ store, applications }) =>
 
     if (member) {
       const rows = await applications.memberRoles(member.github_username);
-      // The secret name IS the applicativo — if it maps to a registered app,
-      // the member must hold a role in THAT app; otherwise their roles
-      // across all apps decide (platform-level secrets).
-      const app = await applications.get(n.toLowerCase().replace(/_/g, '-'))
+      // The secret name IS the applicativo (a component like loans-api) —
+      // resolve it to its owning application so member roles gate per app;
+      // unknown names fall back to the member's roles across all apps.
+      const compName = n.toLowerCase().replace(/_/g, '-');
+      const comp = await components?.get(compName).catch(() => null);
+      const app = await applications.get(comp?.application || compName)
         .catch(() => null);
       const roles = rows.filter((r) => !app || r.application === app.name)
         .flatMap((r) => r.roles || []);

@@ -49,12 +49,15 @@ pending → repo_created → secrets_written → vars_written
    `VERCEL_PROJECT_ID` is written **empty** — the deploy workflow creates the
    Vercel project lazily on first deploy and fills the var
    (`ensure-vercel-project.sh`),
-3. opens a PR on the app's app-model repo (`<app>-app-model`) adding `components[]` + the
-   `environments[].infrastructures[]` vercel entry (`lib` templates skip it —
-   they publish to Central, not to a deploy target). `cm` (ConfigMap)
-   templates register differently: no new infra — the component is added
-   with `type: configmap`, bound to the `config.configures` app's infra
-   ids, and the app's `needs:` gains the CM so its env vars deploy first.
+3. commits `.deploy/cd/{env}/cd.yml` — the repo declares which
+   infrastructures (ci_ids) it deploys to, per environment folder,
+4. opens a PR on the app's app-model repo (`<app>-app-model`) adding
+   `components[]` + the `environments[].infrastructures[]` vercel entry
+   (`lib` templates skip it — they publish to Central, not to a deploy
+   target). `cm` (ConfigMap) templates register differently: no new infra —
+   the component is added with `type: configmap`, inherits the
+   `config.configures` app's deploy targets, and the app's `needs:` gains
+   the CM so its env vars deploy first.
 
 Seed the store in the Supabase SQL editor:
 
