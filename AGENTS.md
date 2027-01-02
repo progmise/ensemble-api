@@ -26,13 +26,16 @@ src/
                               members, releases (RLSE registry: list/create/
                               detail/publish/deploy — publish flips the manifest
                               draft via repoHost; deploy dispatches deploy.yml
-                              with the RLSE number, which is what unlocks `pro`),
-                              secrets (list declared names per env, role-gated read +
-                              write
-                              upsert into the credential store — role-gated:
-                              developers write cert/pre, technical-lead +
+                              with the RLSE number, which is what unlocks `pro`
+                              — only `type: production` environments deploy via
+                              release; lower envs roll out via each component's
+                              CI),
+                              secrets (list declared names per env, role-gated
+                              read + write upsert into the credential store —
+                              developers cert/pre, technical-lead +
                               product-owner also pro; every write is audited to
-                              secret_events, values never leave the server)
+                              secret_events; reads return values server-side
+                              only, never logged)
   infrastructure/
     adapters/input/rest/      routers (auth, components, members, releases,
                               secrets, proxy, system) + session middleware —

@@ -19,14 +19,22 @@ const versionOf = (r) =>
   ((r.tag_name || '').startsWith('untagged-') ? r.name : r.tag_name || '')
     .replace(/^v/, '');
 
-// Manifest YAML is strict-generated; env names sit at `  - name: X` inside
-// the environments: section (components use the same indent but appear
-// after `components:`).
-const envNamesOf = (yamlText) => {
+// Manifest YAML is strict-generated; envs sit at `  - name: X` inside the
+// environments: section (components use the same indent but appear after
+// `components:`). Each item carries `type` (production | preproduction…)
+// — only production envs are release-deployed; the rest roll out via CI.
+const envsOf = (yamlText) => {
   const section = (yamlText.split(/^environments:/m)[1] || '')
     .split(/^(trails|components|kind|metadata|version):/m)[0];
-  return [...section.matchAll(/^  - name:\s*(\S+)/gm)].map((m) => m[1]);
+  return section.split(/^  - /m).slice(1)
+    .map((item) => ({
+      name: item.match(/^name:\s*(\S+)/m)?.[1] || '',
+      type: item.match(/^\s+type:\s*(\S+)/m)?.[1] || '',
+    }))
+    .filter((e) => e.name);
 };
+
+const envNamesOf = (yamlText) => envsOf(yamlText).map((e) => e.name);
 
 const manifestRelease = async (repoHost, manifestRepo, version) => {
   const releases = await repoHost.api(
@@ -43,7 +51,7 @@ const manifestAtVersion = (repoHost, manifestRepo, version) =>
 
 const manifestEnvs = async (repoHost, manifestRepo, version) => {
   const m = await manifestAtVersion(repoHost, manifestRepo, version);
-  return m ? envNamesOf(m.text) : [];
+  return m ? envsOf(m.text) : [];
 };
 
 const manifestComponents = async (repoHost, manifestRepo, version) => {
@@ -302,6 +310,14 @@ export const deployRelease = ({ releases, repoHost, manifestRepo }) =>
     const env = String(environment || '').trim();
     if (!env) return { status: 400, error: 'environment required' };
     const repo = repoOf(row, manifestRepo);
+    // Only production-type environments are release-deployed — lower envs
+    // (cert/pre) roll out continuously via each component's CI pipeline.
+    const envs = await manifestEnvs(repoHost, repo, row.version);
+    const target = envs.find((e) => e.name === env);
+    if (!target)
+      return { status: 400, error: `environment '${env}' not in manifest` };
+    if (target.type !== 'production')
+      return { status: 409, error: `environment '${env}' is not a production environment — it deploys via CI, not the release` };
     const gh = await manifestRelease(repoHost, repo, row.version);
     if (!gh || gh.draft)
       return { status: 409, error: `release v${row.version} is not published` };
@@ -323,6 +339,10 @@ export const deployRelease = ({ releases, repoHost, manifestRepo }) =>
         return { status: 200, deployment: { ...dep, skipped: true } };
     }
 
+    // The dispatched run takes a few seconds to register — retry the lookup
+    // briefly. Never fall back to an older run: a stale link would mark the
+    // deployment with a previous run's (possibly failed) conclusion.
+    const since = new Date().toISOString();
     await repoHost.api(
       `/repos/${repo}/actions/workflows/deploy.yml/dispatches`,
       {
@@ -336,16 +356,16 @@ export const deployRelease = ({ releases, repoHost, manifestRepo }) =>
         },
       });
 
-    // The dispatched run takes a moment to appear — record it best-effort;
-    // the row still tracks the request even if the run lookup misses.
-    const since = new Date().toISOString();
     let run = null;
     try {
-      const data = await repoHost.api(
-        `/repos/${repo}/actions/workflows/deploy.yml/runs` +
-        `?event=workflow_dispatch&per_page=5`);
-      run = (data.workflow_runs || [])
-        .find((r) => r.created_at >= since.slice(0, 16)) || data.workflow_runs?.[0];
+      for (let i = 0; i < 5 && !run; i++) {
+        const data = await repoHost.api(
+          `/repos/${repo}/actions/workflows/deploy.yml/runs` +
+          `?event=workflow_dispatch&per_page=5`);
+        run = (data.workflow_runs || [])
+          .find((r) => r.created_at >= since);
+        if (!run) await new Promise((res) => setTimeout(res, 3000));
+      }
     } catch { /* recorded without run link */ }
     const dep = await releases.upsertDeployment({
       release_id: row.number, environment: env,
