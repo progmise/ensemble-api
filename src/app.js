@@ -27,5 +27,9 @@ export const createApp = ({ pkg, env, usecases, catalogReady, provisioningEnable
 
   // Unknown API routes return JSON 404.
   app.use('/api', (_req, res) => res.status(404).json({ error: 'not found' }));
+
+  // Uncaught handler errors stay JSON — Express's default is an HTML page.
+  app.use('/api', (err, _req, res, _next) =>
+    res.status(500).json({ error: String(err?.message || err) }));
   return app;
 };

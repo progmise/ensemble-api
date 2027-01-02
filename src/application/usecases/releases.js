@@ -303,7 +303,7 @@ export const publishRelease = ({ releases, repoHost, manifestRepo }) =>
 // Dispatch the manifest's deploy.yml for one environment. `release_no` is
 // what unlocks `pro` in orch-deploy — production deploys only exist when
 // the dashboard mints them.
-export const deployRelease = ({ releases, repoHost, manifestRepo }) =>
+export const deployRelease = ({ releases, repoHost, manifestRepo, catalog }) =>
   async (number, environment, _actor) => {
     const row = await releases.get(number);
     if (!row) return { status: 404, error: 'release not found' };
@@ -334,7 +334,7 @@ export const deployRelease = ({ releases, repoHost, manifestRepo }) =>
       .find((d) => d.environment === env);
     if (prev && prev.run_id) {
       const [dep] = await refreshDeployments(
-        { releases, repoHost, manifestRepo: repo }, row.version, [prev]);
+        { releases, repoHost, manifestRepo: repo, catalog }, row.version, [prev]);
       if (dep.status === 'success')
         return { status: 200, deployment: { ...dep, skipped: true } };
     }

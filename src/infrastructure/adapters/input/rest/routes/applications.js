@@ -1,16 +1,11 @@
 import { Router } from 'express';
 import { authedUser } from '../middleware/session.js';
+import { catalogGuard } from '../middleware/catalogGuard.js';
 
 // Application registry — groups components under one app (front + back).
 export const applicationsRouter = ({ usecases, catalogReady }) => {
   const auth = authedUser({ resolveSession: usecases.resolveSession });
-  const catalogOk = (res) => {
-    if (!catalogReady()) {
-      res.status(503).json({ error: 'catalog not configured (SUPABASE_*)' });
-      return false;
-    }
-    return true;
-  };
+  const catalogOk = catalogGuard(catalogReady, 'application catalog');
 
   return Router()
     .get('/api/applications', async (req, res) => {

@@ -1,18 +1,13 @@
 import { Router } from 'express';
 import { authedUser } from '../middleware/session.js';
+import { catalogGuard } from '../middleware/catalogGuard.js';
 
 // Component catalog & provisioning — Supabase holds the lifecycle registry;
 // the app-model is its deployable projection (a registration PR lands
 // when provisioning completes).
 export const componentsRouter = ({ usecases, catalogReady, provisioningEnabled }) => {
   const auth = authedUser({ resolveSession: usecases.resolveSession });
-  const catalogOk = (res) => {
-    if (!catalogReady()) {
-      res.status(503).json({ error: 'component catalog not configured (SUPABASE_*)' });
-      return false;
-    }
-    return true;
-  };
+  const catalogOk = catalogGuard(catalogReady, 'component catalog');
   const provisioningOk = (res) => {
     if (!provisioningEnabled()) {
       res.status(503).json({ error: 'provisioning not configured (PROVISIONING_TOKEN)' });
