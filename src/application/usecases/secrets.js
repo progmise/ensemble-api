@@ -35,8 +35,39 @@ export const listSecrets = ({ store }) =>
     const env = String(environment || '').toLowerCase();
     if (!ENVIRONMENTS.includes(env))
       return { status: 400, error: `environment must be one of ${ENVIRONMENTS.join('/')}` };
-    // Names + entry keys only — values are write-only, never returned.
+    // Names + entry keys only on the list — values come from readSecret.
     return { status: 200, environment: env, secrets: await store.secrets(env) };
+  };
+
+// The secret name IS the applicativo (a component like loans-api) —
+// resolve it to its owning application so member roles gate per app;
+// unknown names fall back to the member's roles across all apps.
+const allowedEnvs = async ({ applications, components }, member, name) => {
+  const rows = await applications.memberRoles(member.github_username);
+  const compName = name.toLowerCase().replace(/_/g, '-');
+  const comp = await components?.get(compName).catch(() => null);
+  const app = await applications.get(comp?.application || compName)
+    .catch(() => null);
+  const roles = rows.filter((r) => !app || r.application === app.name)
+    .flatMap((r) => r.roles || []);
+  return app && !roles.length ? [] : envsForRoles(roles);
+};
+
+// Read back the stored {CLAVE: valor} map — same role gate as writes.
+export const readSecret = ({ store, applications, components }) =>
+  async ({ name, environment, member }) => {
+    const env = String(environment || '').toLowerCase();
+    if (!ENVIRONMENTS.includes(env))
+      return { status: 400, error: `environment must be one of ${ENVIRONMENTS.join('/')}` };
+    const n = String(name || '').trim().toUpperCase();
+    if (!NAME_RE.test(n))
+      return { status: 400, error: 'name must be env-var style (e.g. LOANS_API)' };
+    if (member && !(await allowedEnvs({ applications, components }, member, n)).includes(env))
+      return { status: 403, error: `role does not allow reading '${env}' secrets` };
+    let entries = {};
+    try { entries = JSON.parse(await store.secretValue(`${n}__${env.toUpperCase()}`) || '{}'); }
+    catch { /* unparseable legacy value */ }
+    return { status: 200, secret: { name: n, environment: env, entries } };
   };
 
 // entries: {CLAVE: valor} — merged into the existing entry map server-side,
@@ -50,21 +81,8 @@ export const upsertSecret = ({ store, applications, components }) =>
     if (!NAME_RE.test(n))
       return { status: 400, error: 'name must be env-var style (e.g. LOANS_API)' };
 
-    if (member) {
-      const rows = await applications.memberRoles(member.github_username);
-      // The secret name IS the applicativo (a component like loans-api) —
-      // resolve it to its owning application so member roles gate per app;
-      // unknown names fall back to the member's roles across all apps.
-      const compName = n.toLowerCase().replace(/_/g, '-');
-      const comp = await components?.get(compName).catch(() => null);
-      const app = await applications.get(comp?.application || compName)
-        .catch(() => null);
-      const roles = rows.filter((r) => !app || r.application === app.name)
-        .flatMap((r) => r.roles || []);
-      const envs = app && !roles.length ? [] : envsForRoles(roles);
-      if (!envs.includes(env))
-        return { status: 403, error: `role does not allow writing '${env}' secrets` };
-    }
+    if (member && !(await allowedEnvs({ applications, components }, member, n)).includes(env))
+      return { status: 403, error: `role does not allow writing '${env}' secrets` };
 
     const merged = {};
     for (const [k, v] of Object.entries(entries || {})) {

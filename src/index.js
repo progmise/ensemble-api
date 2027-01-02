@@ -24,7 +24,7 @@ import { listApplications, getApplication, createApplication,
   from './application/usecases/applications.js';
 import { listTeams, getTeam, createTeam, addTeamMember }
   from './application/usecases/teams.js';
-import { listSecrets, upsertSecret, allowedEnvironments }
+import { listSecrets, upsertSecret, readSecret, allowedEnvironments }
   from './application/usecases/secrets.js';
 import { listReleases, createRelease, getRelease, publishRelease, deployRelease,
   releaseOptions, listDeployments }
@@ -70,6 +70,7 @@ const usecases = {
   addTeamMember: addTeamMember({ teams, members }),
   listSecrets: listSecrets({ store }),
   upsertSecret: upsertSecret({ store, applications, components: catalog }),
+  readSecret: readSecret({ store, applications, components: catalog }),
   secretEnvs: allowedEnvironments({ applications }),
   listReleases: listReleases({ releases, repoHost, manifestRepo: env.manifestRepo }),
   releaseOptions: releaseOptions({ repoHost, manifestRepo: env.manifestRepo,

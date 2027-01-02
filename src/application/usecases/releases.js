@@ -312,6 +312,17 @@ export const deployRelease = ({ releases, repoHost, manifestRepo }) =>
     if (row.deploy_end && Date.now() > Date.parse(row.deploy_end))
       return { status: 409, error: `deployment window closed at ${row.deploy_end}` };
 
+    // Idempotent — an env already deployed successfully is skipped on
+    // retry; failures and cancelled runs can be re-dispatched.
+    const prev = (await releases.deployments(row.number))
+      .find((d) => d.environment === env);
+    if (prev && prev.run_id) {
+      const [dep] = await refreshDeployments(
+        { releases, repoHost, manifestRepo: repo }, row.version, [prev]);
+      if (dep.status === 'success')
+        return { status: 200, deployment: { ...dep, skipped: true } };
+    }
+
     await repoHost.api(
       `/repos/${repo}/actions/workflows/deploy.yml/dispatches`,
       {
