@@ -38,13 +38,13 @@ const SPECS = {
   },
   cm: {
     key: 'cm',
-    manifest: true, // registered as a `type: configmap` component
+    manifest: true, // registered as a configmap component (`*-cm` repo)
     secrets: ['VERCEL_TOKEN'],
     vars: ['VERCEL_ORG_ID'],
   },
   secrets: {
     key: 'secrets',
-    manifest: true, // registered as a `type: secrets` component
+    manifest: true, // registered as a secrets component (`*-secrets` repo)
     secrets: ['VERCEL_TOKEN', 'SUPABASE_SERVICE_ROLE_KEY'],
     vars: ['VERCEL_ORG_ID', 'SUPABASE_URL'],
   },
@@ -58,8 +58,9 @@ const SPECS = {
   },
 };
 
-// Manifest component type written by stepManifest for binding kinds (CM and
-// secrets bind to an existing app's infra instead of getting their own).
+// Binding kinds for stepManifest — CM and secrets components bind to an
+// existing app's infra instead of getting their own (the OAM entry carries
+// no `type:`; topo-deploy reads the kind from the repo's deploy.yml caller).
 export const BINDING_TYPES = { cm: 'configmap', secrets: 'secrets' };
 
 export const specFor = (kind) => SPECS[kind];
@@ -330,7 +331,7 @@ export const provisionComponent = ({ catalog, store, repoHost, templates }) => {
   // into manifest.yml, bump its version, and open the registration PR.
   // Binding kinds (cm → configmap, secrets → secrets) register differently:
   // no new infra — they inherit the configured app's deploy targets
-  // (`config.configures`), carry their manifest `type`, and the app gains a
+  // (`config.configures`), and the app gains a
   // `needs: [<comp>]` edge so config/secrets land before the app deploys.
   async function stepManifest(comp) {
     const spec = await specOf(comp);
@@ -389,7 +390,6 @@ export const provisionComponent = ({ catalog, store, repoHost, templates }) => {
       `  - name: ${comp.name}`,
       `    repo: ${comp.repo}`,
       `    version: "0.1.0"`,
-      ...(bindingType ? [`    type: ${bindingType}`] : []),
       `    needs: []`,
       ``,
     ].join('\n');

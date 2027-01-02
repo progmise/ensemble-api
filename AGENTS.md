@@ -71,10 +71,10 @@ db/schema.sql                 templates + components + platform_vars + members +
   protects: gitflow → main + development (dev default); trunk → main only.
 - Template kinds: `app` (deployable — `.deploy/cd/{env}/cd.yml` targets +
   infra block + component entry in the app-model OAM), `lib` (publishable —
-  no manifest), `cm` (ConfigMap — registers as `type: configmap`, inherits
+  no manifest), `cm` (ConfigMap — generated repos call `cm-deploy`, inherits
   the `config.configures` app's deploy targets, and adds itself to that
-  app's `needs:`), `secrets` (registers as
-  `type: secrets` — same target-binding/needs mechanics as cm; its repos
+  app's `needs:`), `secrets` (generated repos call `sec-deploy` — same
+  target-binding/needs mechanics as cm; its repos
   declare `application:` (the configured component) plus secret names;
   values are upserted into `vault.secrets` as an applicativo
   `{NAME: value}` map under `<APP>__<ENV>` via `POST /api/secrets` and
