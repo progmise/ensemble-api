@@ -27,7 +27,8 @@ src/
                               detail/publish/deploy — publish flips the manifest
                               draft via repoHost; deploy dispatches deploy.yml
                               with the RLSE number, which is what unlocks `pro`),
-                              secrets (list declared names per env, write-only
+                              secrets (list declared names per env, role-gated read +
+                              write
                               upsert into the credential store — role-gated:
                               developers write cert/pre, technical-lead +
                               product-owner also pro; every write is audited to
