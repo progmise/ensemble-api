@@ -73,7 +73,7 @@ export const provisionComponent = ({ catalog, store, repoHost, templates }) => {
   // Each component registers into the OAM definition hosted by its
   // application's app-model repo — env manifestRepo is the legacy fallback
   // for apps that don't have an app-model component yet.
-  const manifestRepo = async (comp) =>
+  const manifestRepoOf = async (comp) =>
     await catalog.appModelRepo(comp.application) || repoHost.manifestRepo;
 
   // Resolves the template's provisioning spec from the catalog row — the
@@ -173,11 +173,8 @@ export const provisionComponent = ({ catalog, store, repoHost, templates }) => {
   async function stepVars(comp, cfg) {
     const spec = await specOf(comp);
     const written = [];
-    for (const name of spec.vars) {
-      // Placeholder vars are written empty and resolved lazily downstream
-      // (VERCEL_PROJECT_ID is filled by the first deploy run).
-      const value = name === 'VERCEL_PROJECT_ID' ? '' : cfg[name];
-      if (!value && name !== 'VERCEL_PROJECT_ID') continue;
+    // Upsert a GitHub Actions variable — POST first, PATCH on conflict.
+    const putVar = async (name, value) => {
       try {
         await gh(`/repos/${comp.repo}/actions/variables`, {
           method: 'POST', body: { name, value } });
@@ -187,21 +184,18 @@ export const provisionComponent = ({ catalog, store, repoHost, templates }) => {
           method: 'PATCH', body: { value } });
       }
       written.push(name);
+    };
+    for (const name of spec.vars) {
+      // Placeholder vars are written empty and resolved lazily downstream
+      // (VERCEL_PROJECT_ID is filled by the first deploy run).
+      const value = name === 'VERCEL_PROJECT_ID' ? '' : cfg[name];
+      if (!value && name !== 'VERCEL_PROJECT_ID') continue;
+      await putVar(name, value);
     }
     // The app-model repo hosting this component's OAM — integration
     // deploys read it to gate which environment each branch deploys to.
-    const modelRepo = await manifestRepo(comp).catch(() => null);
-    if (modelRepo) {
-      try {
-        await gh(`/repos/${comp.repo}/actions/variables`, {
-          method: 'POST', body: { name: 'APP_MODEL_REPO', value: modelRepo } });
-      } catch (e) {
-        if (!/409|already exists/i.test(e.message)) throw e;
-        await gh(`/repos/${comp.repo}/actions/variables/APP_MODEL_REPO`, {
-          method: 'PATCH', body: { value: modelRepo } });
-      }
-      written.push('APP_MODEL_REPO');
-    }
+    const modelRepo = await manifestRepoOf(comp).catch(() => null);
+    if (modelRepo) await putVar('APP_MODEL_REPO', modelRepo);
     // Secrets components: fill `application:` in every
     // secrets/<env>/secrets-*.yaml with the configured component — it's the
     // credential-store key (`<APP>__<ENV>` map) sec-deploy resolves.
@@ -339,7 +333,7 @@ export const provisionComponent = ({ catalog, store, repoHost, templates }) => {
       return { skipped: 'lib template: not a deploy component' };
     const bindingType = BINDING_TYPES[spec.key];
     const repoName = comp.repo.split('/')[1];
-    const repo = await manifestRepo(comp);
+    const repo = await manifestRepoOf(comp);
     const m = await readManifestFile(repoHost, repo, 'main');
     if (!m) throw new Error(`no OAM definition file in ${repo}`);
     let text = m.text;

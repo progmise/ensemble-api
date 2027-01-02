@@ -1,18 +1,18 @@
 import { Router } from 'express';
 import { authedUser } from '../middleware/session.js';
+import { catalogGuard } from '../middleware/catalogGuard.js';
 
 // Release registry — authenticated members manage RLSE records; publish and
 // deploy run through repoHost (admin token), so GitHub itself never gets a
 // manual publish and `pro` deploys only exist via this endpoint.
 export const releasesRouter = ({ usecases, catalogReady }) => {
   const auth = authedUser({ resolveSession: usecases.resolveSession });
-  const guard = (req, res) => catalogReady()
-    ? null : res.status(503).json({ error: 'release catalog not configured (SUPABASE_*)' });
+  const catalogOk = catalogGuard(catalogReady, 'release catalog');
 
   return Router()
     .get('/api/releases', async (req, res) => {
       if (!await auth(req, res)) return;
-      if (guard(req, res)) return;
+      if (!catalogOk(res)) return;
       try {
         res.json(await usecases.listReleases());
       } catch (e) {
@@ -22,7 +22,7 @@ export const releasesRouter = ({ usecases, catalogReady }) => {
 
     .get('/api/deployments', async (req, res) => {
       if (!await auth(req, res)) return;
-      if (guard(req, res)) return;
+      if (!catalogOk(res)) return;
       try {
         res.json(await usecases.listDeployments());
       } catch (e) {
@@ -33,7 +33,7 @@ export const releasesRouter = ({ usecases, catalogReady }) => {
     .post('/api/releases', async (req, res) => {
       const session = await auth(req, res);
       if (!session) return;
-      if (guard(req, res)) return;
+      if (!catalogOk(res)) return;
       const { version, description, planned_date, trail, deploy_start,
         deploy_end, reason, product_owner, requested_by, priority, risk,
         details, impact, platform, justification, deploy_plan, risk_analysis,
@@ -61,7 +61,7 @@ export const releasesRouter = ({ usecases, catalogReady }) => {
 
     .get('/api/releases/:number', async (req, res) => {
       if (!await auth(req, res)) return;
-      if (guard(req, res)) return;
+      if (!catalogOk(res)) return;
       try {
         const result = await usecases.getRelease(req.params.number);
         res.status(result.status).json(result.release ?? { error: result.error });
@@ -72,7 +72,7 @@ export const releasesRouter = ({ usecases, catalogReady }) => {
 
     .post('/api/releases/:number/publish', async (req, res) => {
       if (!await auth(req, res)) return;
-      if (guard(req, res)) return;
+      if (!catalogOk(res)) return;
       try {
         const result = await usecases.publishRelease(req.params.number);
         res.status(result.status).json(result.release ?? { error: result.error });
@@ -84,7 +84,7 @@ export const releasesRouter = ({ usecases, catalogReady }) => {
     .post('/api/releases/:number/deploy', async (req, res) => {
       const session = await auth(req, res);
       if (!session) return;
-      if (guard(req, res)) return;
+      if (!catalogOk(res)) return;
       try {
         const result = await usecases.deployRelease(
           req.params.number, req.body?.environment, session.user.login);

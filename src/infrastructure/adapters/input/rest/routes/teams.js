@@ -1,16 +1,11 @@
 import { Router } from 'express';
 import { authedUser } from '../middleware/session.js';
+import { catalogGuard } from '../middleware/catalogGuard.js';
 
 // Team registry — high-level groups owning functionality.
 export const teamsRouter = ({ usecases, catalogReady }) => {
   const auth = authedUser({ resolveSession: usecases.resolveSession });
-  const catalogOk = (res) => {
-    if (!catalogReady()) {
-      res.status(503).json({ error: 'catalog not configured (SUPABASE_*)' });
-      return false;
-    }
-    return true;
-  };
+  const catalogOk = catalogGuard(catalogReady, 'team catalog');
 
   return Router()
     .get('/api/teams', async (req, res) => {

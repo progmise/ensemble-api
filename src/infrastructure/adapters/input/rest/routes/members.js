@@ -1,18 +1,18 @@
 import { Router } from 'express';
 import { authedUser } from '../middleware/session.js';
+import { catalogGuard } from '../middleware/catalogGuard.js';
 
 // Member registry — any authenticated member can list and register members.
 // Registration grants platform access only; per-app roles live in
 // application_members.
 export const membersRouter = ({ usecases, catalogReady }) => {
   const auth = authedUser({ resolveSession: usecases.resolveSession });
+  const catalogOk = catalogGuard(catalogReady, 'member catalog');
 
   return Router()
     .get('/api/members', async (req, res) => {
       if (!await auth(req, res)) return;
-      if (!catalogReady()) {
-        return res.status(503).json({ error: 'member catalog not configured (SUPABASE_*)' });
-      }
+      if (!catalogOk(res)) return;
       try {
         res.json(await usecases.listMembers());
       } catch (e) {
@@ -23,9 +23,7 @@ export const membersRouter = ({ usecases, catalogReady }) => {
     .post('/api/members', async (req, res) => {
       const session = await auth(req, res);
       if (!session) return;
-      if (!catalogReady()) {
-        return res.status(503).json({ error: 'member catalog not configured (SUPABASE_*)' });
-      }
+      if (!catalogOk(res)) return;
       const { github_username, full_name, email } = req.body || {};
       const result = await usecases.createMember({
         github_username, full_name, email, createdBy: session.user.login,

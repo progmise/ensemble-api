@@ -42,7 +42,7 @@ export const listSecrets = ({ store }) =>
 // The secret name IS the applicativo (a component like loans-api) —
 // resolve it to its owning application so member roles gate per app;
 // unknown names fall back to the member's roles across all apps.
-const allowedEnvs = async ({ applications, components }, member, name) => {
+const gatedEnvsFor = async ({ applications, components }, member, name) => {
   const rows = await applications.memberRoles(member.github_username);
   const compName = name.toLowerCase().replace(/_/g, '-');
   const comp = await components?.get(compName).catch(() => null);
@@ -53,36 +53,41 @@ const allowedEnvs = async ({ applications, components }, member, name) => {
   return app && !roles.length ? [] : envsForRoles(roles);
 };
 
+// Shared name+environment validation for the secret endpoints — returns
+// { env, n, key } (key = `<NAME>__<ENV>` vault id) or { error }.
+const parseSecretRef = ({ name, environment }) => {
+  const env = String(environment || '').toLowerCase();
+  if (!ENVIRONMENTS.includes(env))
+    return { error: `environment must be one of ${ENVIRONMENTS.join('/')}` };
+  const n = String(name || '').trim().toUpperCase();
+  if (!NAME_RE.test(n))
+    return { error: 'name must be env-var style (e.g. LOANS_API)' };
+  return { env, n, key: `${n}__${env.toUpperCase()}` };
+};
+
 // Read back the stored {CLAVE: valor} map — same role gate as writes.
 export const readSecret = ({ store, applications, components }) =>
   async ({ name, environment, member }) => {
-    const env = String(environment || '').toLowerCase();
-    if (!ENVIRONMENTS.includes(env))
-      return { status: 400, error: `environment must be one of ${ENVIRONMENTS.join('/')}` };
-    const n = String(name || '').trim().toUpperCase();
-    if (!NAME_RE.test(n))
-      return { status: 400, error: 'name must be env-var style (e.g. LOANS_API)' };
-    if (member && !(await allowedEnvs({ applications, components }, member, n)).includes(env))
-      return { status: 403, error: `role does not allow reading '${env}' secrets` };
+    const ref = parseSecretRef({ name, environment });
+    if (ref.error) return { status: 400, error: ref.error };
+    if (member && !(await gatedEnvsFor({ applications, components }, member, ref.n)).includes(ref.env))
+      return { status: 403, error: `role does not allow reading '${ref.env}' secrets` };
     let entries = {};
-    try { entries = JSON.parse(await store.secretValue(`${n}__${env.toUpperCase()}`) || '{}'); }
+    try { entries = JSON.parse(await store.secretValue(ref.key) || '{}'); }
     catch { /* unparseable legacy value */ }
-    return { status: 200, secret: { name: n, environment: env, entries } };
+    return { status: 200, secret: { name: ref.n, environment: ref.env, entries } };
   };
 
 // entries: {CLAVE: valor} — merged into the existing entry map server-side,
-// so rotating one key never wipes the others (values are write-only).
+// so rotating one key never wipes the others. Values never echo back.
 export const upsertSecret = ({ store, applications, components }) =>
   async ({ name, environment, entries, member, actor }) => {
-    const env = String(environment || '').toLowerCase();
-    if (!ENVIRONMENTS.includes(env))
-      return { status: 400, error: `environment must be one of ${ENVIRONMENTS.join('/')}` };
-    const n = String(name || '').trim().toUpperCase();
-    if (!NAME_RE.test(n))
-      return { status: 400, error: 'name must be env-var style (e.g. LOANS_API)' };
+    const ref = parseSecretRef({ name, environment });
+    if (ref.error) return { status: 400, error: ref.error };
+    const n = ref.n;
 
-    if (member && !(await allowedEnvs({ applications, components }, member, n)).includes(env))
-      return { status: 403, error: `role does not allow writing '${env}' secrets` };
+    if (member && !(await gatedEnvsFor({ applications, components }, member, n)).includes(ref.env))
+      return { status: 403, error: `role does not allow writing '${ref.env}' secrets` };
 
     const merged = {};
     for (const [k, v] of Object.entries(entries || {})) {
@@ -96,10 +101,10 @@ export const upsertSecret = ({ store, applications, components }) =>
     if (!Object.keys(merged).length)
       return { status: 400, error: 'at least one clave/valor entry is required' };
     let existing = {};
-    try { existing = JSON.parse(await store.secretValue(`${n}__${env.toUpperCase()}`) || '{}'); }
+    try { existing = JSON.parse(await store.secretValue(ref.key) || '{}'); }
     catch { /* unparseable legacy value — overwritten */ }
     const all = { ...existing, ...merged };
-    await store.putSecret(`${n}__${env.toUpperCase()}`, JSON.stringify(all), { actor });
+    await store.putSecret(ref.key, JSON.stringify(all), { actor });
     // Never echo values back — return the audit shape only.
-    return { status: 200, secret: { name: n, environment: env, keys: Object.keys(all) } };
+    return { status: 200, secret: { name: n, environment: ref.env, keys: Object.keys(all) } };
   };
