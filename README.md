@@ -55,7 +55,7 @@ pending → repo_created → secrets_written → vars_written
    `components[]` + the `environments[].infrastructures[]` vercel entry
    (`lib` templates skip it — they publish to Central, not to a deploy
    target). `cm` (ConfigMap) templates register differently: no new infra —
-   the component is added with `type: configmap`, inherits the
+   the component is added (its generated repo calls `cm-deploy`), inherits the
    `config.configures` app's deploy targets, and the app's `needs:` gains
    the CM so its env vars deploy first.
 
